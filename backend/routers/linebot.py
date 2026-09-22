@@ -364,13 +364,16 @@ def check_and_push_alerts():
 _HELP_TEXT = (
     "📋 可用指令：\n\n"
     "🔹 股票交易\n"
-    "買 代碼 股數 價格 [券商] [日期]\n"
+    "買 代碼 股數 價格 [券商] [日期] [原因 說明文字]\n"
     "例：買 2330 1000 580 元大\n"
-    "例：買 2330 1000 580 元大 0815\n\n"
-    "賣 代碼 股數 價格 [券商] [日期]\n"
-    "例：賣 2330 1000 600 元大 2026-08-15\n\n"
+    "例：買 2330 1000 580 元大 0815\n"
+    "例：買 2330 1000 580 元大 原因 法說會展望佳\n\n"
+    "賣 代碼 股數 價格 [券商] [日期] [原因 說明文字]\n"
+    "例：賣 2330 1000 600 元大 2026-08-15\n"
+    "例：賣 2330 1000 600 原因 停損出場\n\n"
     "日期可省略（預設今天），格式 2026-08-15 或 0815，\n"
-    "只寫 MMDD 時自動取最近一次（不會是未來）。\n\n"
+    "只寫 MMDD 時自動取最近一次（不會是未來）。\n"
+    "原因可省略，寫在最後面，「原因」後的文字全部視為說明。\n\n"
     "🔹 ATR 網格交易\n"
     "網格買 代碼 股數 價格 [日期]\n"
     "例：網格買 2330 500 580\n\n"
@@ -417,6 +420,23 @@ def _parse_number(s: str) -> float | None:
         return float(s)
     except ValueError:
         return None
+
+
+def _extract_reason(parts: list[str]) -> tuple[list[str], str | None]:
+    """Split off a trailing 原因/備註 marker and its free-text tail from the rest of
+    token parsing, e.g. '買 2330 1000 580 元大 原因 法說會展望佳' or
+    '賣 2330 1000 600 原因:停損出場'. Everything from the marker onward (joined back
+    with spaces) becomes the reason; the marker itself is stripped, leaving the
+    remaining tokens to be parsed as code/shares/price/broker/date as usual."""
+    for i, tok in enumerate(parts):
+        if tok in ("原因", "備註", "備注", "note", "Note"):
+            reason = " ".join(parts[i + 1:]).strip()
+            return parts[:i], (reason or None)
+        for prefix in ("原因:", "原因：", "備註:", "備註：", "備注:", "備注："):
+            if tok.startswith(prefix):
+                reason = " ".join([tok[len(prefix):], *parts[i + 1:]]).strip()
+                return parts[:i], (reason or None)
+    return parts, None
 
 
 def _fuzzy_match(rows, name: str, key: str = "name") -> dict | None:
@@ -690,8 +710,9 @@ def _process_command(text: str) -> str | None:
     # ── Trade commands ───────────────────────────────────────────────────────
     if cmd in _TRADE_CMDS:
         trade_type = _TRADE_CMDS[cmd]
+        parts, reason = _extract_reason(parts)
         if len(parts) < 4:
-            return f"格式錯誤。範例：{cmd} 2330 1000 580 [券商名稱]"
+            return f"格式錯誤。範例：{cmd} 2330 1000 580 [券商名稱] [日期] [原因 說明文字]"
         code = parts[1].upper()
         shares = _parse_number(parts[2])
         price = _parse_number(parts[3])
@@ -731,7 +752,7 @@ def _process_command(text: str) -> str | None:
             conn.execute(
                 "INSERT INTO trades(id, code, date, type, shares, price, fee, note, account_id, broker_id, settled)"
                 " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (trade_id, code, trade_date, trade_type, shares, price, fee, "", account_id,
+                (trade_id, code, trade_date, trade_type, shares, price, fee, reason or "", account_id,
                  broker["id"] if broker else None, _is_settled(trade_type, trade_date)),
             )
             account_name = None
@@ -754,6 +775,8 @@ def _process_command(text: str) -> str | None:
             reply += f"\n證交稅：NT${tax:,.0f}"
         if broker_name:
             reply += f"\n券商：{broker_name}"
+        if reason:
+            reply += f"\n原因：{reason}"
         if trade_type == "buy":
             reply += f"\n交割日：{_settlement_date(trade_date).isoformat()}"
             if account_name:

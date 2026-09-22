@@ -109,6 +109,42 @@ def test_resolve_account_id_none_when_nothing_configured(monkeypatch):
     assert linebot._resolve_account_id({"account_id": None}) is None
 
 
+# ── _extract_reason (買/賣 command's 原因/備註 marker) ───────────────────────
+
+def test_extract_reason_no_marker_returns_parts_unchanged():
+    parts = ["買", "2330", "1000", "580", "元大"]
+    assert linebot._extract_reason(parts) == (parts, None)
+
+
+def test_extract_reason_keyword_marker_joins_rest_as_reason():
+    parts = ["買", "2330", "1000", "580", "元大", "原因", "法說會展望佳"]
+    kept, reason = linebot._extract_reason(parts)
+    assert kept == ["買", "2330", "1000", "580", "元大"]
+    assert reason == "法說會展望佳"
+
+
+def test_extract_reason_colon_prefix_merges_with_first_word():
+    parts = ["賣", "2330", "1000", "600", "原因:停損出場"]
+    kept, reason = linebot._extract_reason(parts)
+    assert kept == ["賣", "2330", "1000", "600"]
+    assert reason == "停損出場"
+
+
+def test_extract_reason_supports_alternate_markers():
+    for marker in ("備註", "備注", "note", "Note"):
+        parts = ["買", "2330", "1000", "580", marker, "多頭排列"]
+        kept, reason = linebot._extract_reason(parts)
+        assert kept == ["買", "2330", "1000", "580"]
+        assert reason == "多頭排列"
+
+
+def test_extract_reason_empty_after_marker_returns_none():
+    parts = ["買", "2330", "1000", "580", "原因"]
+    kept, reason = linebot._extract_reason(parts)
+    assert kept == ["買", "2330", "1000", "580"]
+    assert reason is None
+
+
 # ── _record_grid_trade (網格買/網格賣) ───────────────────────────────────────
 
 def make_decision(**overrides) -> Decision:
