@@ -3,6 +3,8 @@ import { fmtD } from './utils';
 import { AppStateService } from './services/app-state.service';
 import { ApiService } from './services/api.service';
 import { StockService } from './services/stock.service';
+import { AuthService } from './services/auth.service';
+import { LoginModalComponent } from './components/modals/login-modal/login-modal.component';
 import { SidebarComponent } from './components/sidebar/sidebar.component';
 import { NotesViewComponent } from './components/notes-view/notes-view.component';
 import { NotesListViewComponent } from './components/notes-list-view/notes-list-view.component';
@@ -35,18 +37,20 @@ import { GridViewComponent } from './components/grid-view/grid-view.component';
     BrokerSettingsModalComponent, CreditCardSettingsModalComponent, AccountsViewComponent,
     BalanceSheetViewComponent, WatchViewComponent, AccountTransactionsViewComponent,
     DividendViewComponent, FundHoldingsViewComponent, CashFlowViewComponent, CalendarViewComponent,
-    LiabilitiesViewComponent, RiskViewComponent, GridViewComponent,
+    LiabilitiesViewComponent, RiskViewComponent, GridViewComponent, LoginModalComponent,
   ],
   templateUrl: './app.html',
 })
 export class App implements OnInit {
   constructor(
     public state: AppStateService,
+    public auth: AuthService,
     private api: ApiService,
     private stock: StockService,
   ) {}
 
   async ngOnInit() {
+    this.auth.checkSession();
     try {
       const [notes, signals, trades, sources, markets, stocks, trackedStocks, brokers, accounts, liabilities, transactions, dividends, fxRate, funds, creditCards, netWorthSnapshots, assetClasses, gridAssetClasses] = await this.api.loadAll();
       this.state.notes.set(notes);

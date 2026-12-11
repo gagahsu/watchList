@@ -331,6 +331,14 @@ DDL = [
         params      JSONB NOT NULL
     )
     """,
+    # single-admin account login
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        id            TEXT PRIMARY KEY,
+        username      TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL
+    )
+    """,
 ]
 
 #: 只跑一次的資料修正（不是 DDL，重跑會有副作用），以 settings 表的
@@ -415,6 +423,15 @@ def init_db():
             conn.execute(
                 "INSERT INTO sources(name) VALUES (%s) ON CONFLICT DO NOTHING",
                 (src,),
+            )
+        if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+            from auth import hash_password
+            import uuid
+            username = os.environ.get("ADMIN_USERNAME", "admin")
+            password = os.environ.get("ADMIN_PASSWORD", "admin")
+            conn.execute(
+                "INSERT INTO users(id, username, password_hash) VALUES (%s,%s,%s)",
+                (str(uuid.uuid4()), username, hash_password(password)),
             )
         for key, stmt in ONE_TIME_MIGRATIONS:
             marker = "migration_" + key

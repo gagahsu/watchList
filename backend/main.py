@@ -10,7 +10,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from database import init_db
-from routers import notes, signals, trades, sources, stocks, tracked, quotes, brokers, accounts, liabilities, ohlc, chips, linebot, account_transactions, dividends, funds, credit_cards, net_worth, asset_classes, tranches, grid
+from auth import current_username
+from routers import notes, signals, trades, sources, stocks, tracked, quotes, brokers, accounts, liabilities, ohlc, chips, linebot, account_transactions, dividends, funds, credit_cards, net_worth, asset_classes, tranches, grid, auth as auth_router
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +238,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# No account = read-only: GET/HEAD/OPTIONS pass through unauthenticated so every
+# page is viewable; any write under /api needs a valid session cookie.
+_PUBLIC_WRITE_PATHS = {"/api/auth/login"}
+
+
+@app.middleware("http")
+async def require_auth_for_writes(request, call_next):
+    if (
+        request.url.path.startswith("/api/")
+        and request.method not in ("GET", "HEAD", "OPTIONS")
+        and request.url.path not in _PUBLIC_WRITE_PATHS
+    ):
+        if current_username(request) is None:
+            from fastapi.responses import JSONResponse
+            return JSONResponse(status_code=401, content={"detail": "未登入，僅能檢視"})
+    return await call_next(request)
+
+
+app.include_router(auth_router.router,   prefix="/api")
 app.include_router(notes.router,       prefix="/api")
 app.include_router(signals.router,     prefix="/api")
 app.include_router(trades.router,      prefix="/api")

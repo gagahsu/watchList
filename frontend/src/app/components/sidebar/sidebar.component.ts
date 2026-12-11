@@ -2,6 +2,7 @@ import { Component, computed, signal } from '@angular/core';
 import { AppStateService } from '../../services/app-state.service';
 import { ApiService } from '../../services/api.service';
 import { StockService } from '../../services/stock.service';
+import { AuthService } from '../../services/auth.service';
 import { uid } from '../../utils';
 import { Note } from '../../models/types';
 import { pendingSettlements, settlementDate } from '../../utils';
@@ -150,6 +151,15 @@ import { pendingSettlements, settlementDate } from '../../utils';
           <span class="sidebar-nav-badge">{{ state.creditCards().length }}</span>
         }
       </button>
+      @if (auth.authenticated()) {
+        <button class="sidebar-nav-item" (click)="logout()">
+          <span class="nav-icon">👤</span> 登出（{{ auth.username() }}）
+        </button>
+      } @else {
+        <button class="sidebar-nav-item" (click)="auth.promptLogin()">
+          <span class="nav-icon">👤</span> 登入
+        </button>
+      }
     </div>
   </div>
 
@@ -164,9 +174,12 @@ export class SidebarComponent {
 
   constructor(
     public state: AppStateService,
+    public auth: AuthService,
     private api: ApiService,
     private stock: StockService,
   ) {}
+
+  logout() { this.auth.logout(); }
 
   isActive(view: string) {
     return this.state.view() === view;
